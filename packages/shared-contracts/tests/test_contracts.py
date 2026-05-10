@@ -1,5 +1,9 @@
-from shared_contracts.documents import DocumentChunk, IngestionJob, ProcessingStage
 import pytest
+from shared_contracts.documents import DocumentChunk, IngestionJob, ProcessingStage
+from shared_contracts.search import SearchQuery, SearchResult
+from shared_contracts.chat import ChatRequest, ChatResponse
+from shared_contracts.interfaces import VectorStoreProvider, EmbedderProvider, LLMProvider
+
 
 def test_chunk_generates_uuid():
     chunk = DocumentChunk(content="hello", page=1, document_id="doc-1")
@@ -18,18 +22,14 @@ def test_ingestion_job_default_stage():
     assert job.stage == ProcessingStage.UPLOADED
     assert job.chunks_count is None
 
-
-from shared_contracts.search import SearchQuery, SearchResult
-from shared_contracts.chat import ChatRequest, ChatResponse
-from shared_contracts.interfaces import VectorStoreProvider, EmbedderProvider, LLMProvider
-
 def test_search_query_default_top_k():
     q = SearchQuery(query="test")
     assert q.top_k == 10
 
 def test_search_result_fields():
-    r = SearchResult(content="ctx", score=0.9, document_id="d", page=1)
+    r = SearchResult(content="ctx", score=0.9, document_id="d", page=1, chunk_id="chunk-1")
     assert r.score == 0.9
+    assert r.chunk_id == "chunk-1"
 
 def test_chat_request_required_question():
     with pytest.raises(Exception):

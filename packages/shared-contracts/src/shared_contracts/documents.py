@@ -1,8 +1,9 @@
 from __future__ import annotations
+from datetime import datetime, timezone
 from enum import Enum
 from typing import List, Optional
 import uuid
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class ProcessingStage(str, Enum):
     UPLOADED = "uploaded"
@@ -14,9 +15,11 @@ class ProcessingStage(str, Enum):
     FAILED = "failed"
 
 class DocumentChunk(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     content: str
-    page: int
+    page: int = Field(ge=0)
     document_id: str
     embedding: Optional[List[float]] = None
 
@@ -28,8 +31,11 @@ class DocumentChunk(BaseModel):
         return v
 
 class IngestionJob(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     filename: str
     stage: ProcessingStage = ProcessingStage.UPLOADED
     error: Optional[str] = None
     chunks_count: Optional[int] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
