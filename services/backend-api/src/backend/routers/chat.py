@@ -24,7 +24,7 @@ def get_chat_service() -> ChatService:
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     request: ChatRequest,
-    service: ChatService = Depends(get_chat_service),
+    service: ChatService = Depends(get_chat_service), #We could have add this inside function but just to make tests easier so that we can make mockfunction to return directly without HTTPCalls
 ) -> ChatResponse:
     try:
         return await service.ask(request.question)
