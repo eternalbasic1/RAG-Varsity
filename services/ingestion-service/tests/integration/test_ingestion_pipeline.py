@@ -42,10 +42,16 @@ async def test_pipeline_runs_full_flow():
 
 @pytest.mark.asyncio
 async def test_pipeline_propagates_loader_error():
-    """Verify that exceptions from the PDF loader are propagated and the job stage is FAILED."""
     from unittest.mock import patch
+    from shared_contracts.documents import IngestionJob as _OriginalJob
 
     mock_store = AsyncMock()
+    captured: dict = {}
+
+    def _job_factory(**kwargs):
+        job = _OriginalJob(**kwargs)
+        captured["job"] = job
+        return job
 
     pipeline = IngestionPipeline(
         azure_endpoint="https://fake.search.windows.net",
@@ -55,6 +61,10 @@ async def test_pipeline_propagates_loader_error():
         vector_store_override=mock_store,
     )
 
-    with patch.object(pipeline._pdf_loader, "load", side_effect=RuntimeError("loader failed")):
-        with pytest.raises(RuntimeError, match="loader failed"):
-            await pipeline.run(file_path="/any/path.pdf", filename="test.pdf")
+    with patch("ingestion.pipeline.orchestrator.IngestionJob", side_effect=_job_factory):
+        with patch.object(pipeline._pdf_loader, "load", side_effect=RuntimeError("loader failed")):
+            with pytest.raises(RuntimeError, match="loader failed"):
+                await pipeline.run(file_path="/any/path.pdf", filename="test.pdf")
+
+    assert captured["job"].stage == ProcessingStage.FAILED
+    assert captured["job"].error == "loader failed"
