@@ -1,28 +1,23 @@
 import pytest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 async def test_ollama_returns_content():
     from backend.providers.ollama_llm import OllamaLLMProvider
     provider = OllamaLLMProvider(host="http://localhost:11434", model="mistral")
-    with patch("backend.providers.ollama_llm.ollama.AsyncClient") as MockClient:
-        mock = AsyncMock()
-        MockClient.return_value = mock
-        mock.chat.return_value = {"message": {"content": "42 is the answer."}}
-        result = await provider.complete("system", "user question")
+    provider._client = AsyncMock()
+    provider._client.chat.return_value = {"message": {"content": "42 is the answer."}}
+    result = await provider.complete("system", "user question")
     assert result == "42 is the answer."
 
 async def test_ollama_wraps_connection_error():
     from backend.providers.ollama_llm import OllamaLLMProvider
     provider = OllamaLLMProvider(host="http://localhost:11434", model="mistral")
-    with patch("backend.providers.ollama_llm.ollama.AsyncClient") as MockClient:
-        mock = AsyncMock()
-        MockClient.return_value = mock
-        mock.chat.side_effect = ConnectionError("refused")
-        with pytest.raises(RuntimeError, match="LLM unavailable"):
-            await provider.complete("s", "u")
+    provider._client = AsyncMock()
+    provider._client.chat.side_effect = ConnectionError("refused")
+    with pytest.raises(RuntimeError, match="LLM unavailable"):
+        await provider.complete("s", "u")
 
 
-from unittest.mock import AsyncMock
 from shared_contracts import ChatResponse
 
 async def test_chat_returns_response():
@@ -74,3 +69,18 @@ async def test_chat_passes_context_to_llm():
     user_prompt = call_kwargs.kwargs.get("user_prompt") or call_kwargs.args[1]
     assert "relevant context here" in user_prompt
     assert "my question" in user_prompt
+
+async def test_chat_splits_query_on_and():
+    from backend.services.chat_service import ChatService
+    mock_retrieval = AsyncMock()
+    mock_retrieval.search.return_value = [
+        {"content": "result 1", "score": 0.9, "document_id": "d", "page": 1, "chunk_id": "c1"}
+    ]
+    mock_llm = AsyncMock()
+    mock_llm.complete.return_value = "answer"
+
+    svc = ChatService(retrieval=mock_retrieval, llm=mock_llm, query_split_enabled=True, query_split_delimiter=" and ")
+    await svc.ask("stocks and bonds")
+
+    # Should have been called twice — once for "stocks", once for "bonds"
+    assert mock_retrieval.search.call_count == 2

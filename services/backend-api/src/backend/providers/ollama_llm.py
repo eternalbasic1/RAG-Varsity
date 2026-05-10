@@ -3,13 +3,12 @@ from shared_contracts.interfaces import LLMProvider
 
 class OllamaLLMProvider(LLMProvider):
     def __init__(self, host: str, model: str) -> None:
-        self._host = host
         self._model = model
+        self._client = ollama.AsyncClient(host=host)
 
     async def complete(self, system_prompt: str, user_prompt: str) -> str:
         try:
-            client = ollama.AsyncClient(host=self._host)
-            response = await client.chat(
+            response = await self._client.chat(
                 model=self._model,
                 messages=[
                     {"role": "system", "content": system_prompt},
