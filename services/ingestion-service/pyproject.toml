@@ -1,0 +1,31 @@
+[project]
+name = "ingestion-service"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.0",
+    "unstructured[all-docs]",
+    "pymupdf",
+    "pillow",
+    "pytesseract",
+    "camelot-py[cv]",
+    "opencv-python",
+    "sentence-transformers>=3.0",
+    "azure-search-documents>=11.0",
+    "python-dotenv",
+    "shared-contracts",
+    "shared-utils",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
