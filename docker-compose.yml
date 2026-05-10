@@ -1,13 +1,15 @@
-version: "3.9"
-
 services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    volumes:
+      - redis-data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
+      timeout: 3s
       retries: 5
+      start_period: 10s
 
   ingestion-service:
     build:
@@ -49,6 +51,11 @@ services:
       - OLLAMA_HOST=http://host.docker.internal:11434
       - SERVICE_NAME=backend-api
       - ENVIRONMENT=local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - retrieval-service
       - ingestion-service
+
+volumes:
+  redis-data:
