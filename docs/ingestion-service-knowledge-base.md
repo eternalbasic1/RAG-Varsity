@@ -727,3 +727,107 @@ current_tokens.append(word)
 {"content": " ".join(current_tokens), "page": current_page}
 ```
 Length calculated as sum of token lengths plus separators between them, matching the actual joined string exactly.
+
+---
+
+## 7. Additional Q&A — Follow-up Questions
+
+**Q: Who is responsible for converting text to chunks and chunks to vectors — is it Ollama?**
+
+No, Ollama has nothing to do with chunking or embedding. That's all done inside the ingestion-service itself.
+
+```
+PDF text → chunks     pipeline/processors/chunker.py          (pure Python, no AI)
+chunks   → vectors    pipeline/embedder/sentence_transformer.py  (sentence-transformers library)
+vectors  → Azure      providers/azure_vector_store.py
+```
+
+Ollama's only job is at query time in backend-api — it reads the retrieved chunks and writes a human-readable answer. Ollama never sees a PDF, never chunks anything, and never produces vectors.
+
+---
+
+**Q: The same sentence-transformers model is used in both ingestion-service and retrieval-service — is that correct?**
+
+Yes, exactly right. Same model, same library, both places.
+
+```
+Ingestion-service:
+PDF chunks → sentence-transformers (all-MiniLM-L6-v2) → vectors → stored in Azure
+
+Retrieval-service:
+User query → sentence-transformers (all-MiniLM-L6-v2) → vector → search Azure
+```
+
+They **must** be the same model. If you used different models, the vectors would live in different mathematical spaces and Azure would find zero similarity even for a perfect match — you'd get empty results every time.
+
+```
+Ingestion used model A:   "A stock is equity"  →  [0.02, -0.14, 0.87, ...]
+Retrieval used model B:   "What is a stock?"   →  [0.55,  0.91, 0.03, ...]  ← incompatible
+```
+
+The model name comes from config in both services. If you ever switch models, change it in one place and re-ingest all documents — all existing Azure vectors are now incompatible with the new model.
+
+---
+
+**Q: What does "normalize raw parser output into clean, consistent dicts" and "classify elements by type" actually mean?**
+
+`unstructured` returns its own custom Python objects, not plain dicts. `normalize_elements` converts them:
+
+```python
+# Before normalize — unstructured custom objects
+Element(category="NarrativeText", text="  A stock is equity.  ", metadata=Metadata(page_number=1))
+Element(category="Title", text="Chapter 1", metadata=Metadata(page_number=1))
+Element(category="Title", text="Introduction", metadata=Metadata(page_number=1))
+Element(category="NarrativeText", text="2", ...)   # junk page number
+
+# After normalize — plain Python dicts
+{"type": "Title",         "content": "Chapter 1 Introduction", "page": 1}  # titles merged
+{"type": "NarrativeText", "content": "A stock is equity.",     "page": 1}  # whitespace stripped
+# "2" dropped — less than 3 characters
+```
+
+After normalizing, `classify_elements` sorts them into three buckets:
+
+```python
+{
+    "text":   [{"type": "NarrativeText", ...}, {"type": "Title", ...}],
+    "tables": [{"type": "Table", ...}],
+    "images": [{"type": "Image", ...}],
+}
+```
+
+Why separate? Each type needs different treatment — text goes straight to the chunker, tables go through `table_processor` first, images are not processed in v1.
+
+---
+
+**Q: Images are "not processed in v1" — what does that mean and how would v2 work?**
+
+In v1, the classifier puts images into `classified["images"]` but the orchestrator never reads that key:
+
+```python
+# orchestrator.py (v1)
+classified = classify_elements(normalized)
+merged = merge_elements(classified["text"], raw_tables)
+#                       classified["images"] is never touched — sits idle
+```
+
+For v2, you'd add one new processor and two lines in the orchestrator:
+
+```python
+# pipeline/processors/image_processor.py (new file)
+def process_images(images: list[dict]) -> list[dict]:
+    import pytesseract
+    # run OCR on each image → extract text → return as dicts
+    results = []
+    for img in images:
+        text = pytesseract.image_to_string(img["image_data"])
+        if text.strip():
+            results.append({"type": "Image", "content": text.strip(), "page": img["page"]})
+    return results
+
+# orchestrator.py (v2 change — two new lines)
+image_texts = process_images(classified["images"])
+merged = merge_elements(classified["text"], raw_tables + image_texts)
+```
+
+The rest of the pipeline — chunker, embedder, Azure upload — needs zero changes. Image content becomes just another `{type, content, page}` dict, same shape as everything else. The classifier was written to separate images even in v1 precisely so v2 only needs to plug in one new processor.
