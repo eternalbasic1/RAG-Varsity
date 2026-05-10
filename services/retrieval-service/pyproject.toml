@@ -1,0 +1,29 @@
+[project]
+name = "retrieval-service"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic-settings>=2.0",
+    "sentence-transformers>=3.0",
+    "azure-search-documents>=11.0",
+    "redis[hiredis]>=5.0",
+    "python-dotenv>=1.0",
+    "shared-contracts",
+    "shared-utils",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23", "fakeredis>=2.0", "httpx>=0.27"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.backends.legacy:build"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
