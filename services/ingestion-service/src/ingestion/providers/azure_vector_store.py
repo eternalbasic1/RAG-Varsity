@@ -1,3 +1,5 @@
+import asyncio
+import functools
 from typing import List
 
 from azure.core.credentials import AzureKeyCredential
@@ -16,10 +18,10 @@ class AzureVectorStore(VectorStoreProvider):
             credential=AzureKeyCredential(key),
         )
 
-    async def upload(self, chunks: List[DocumentChunk]) -> None:
+    async def upload(self, chunks: list[DocumentChunk]) -> None:
         docs = [
             {
-                "id": c.id,
+                "chunk_id": c.id,
                 "content": c.content,
                 "embedding": c.embedding,
                 "page": c.page,
@@ -27,12 +29,15 @@ class AzureVectorStore(VectorStoreProvider):
             }
             for c in chunks
         ]
-        self._client.merge_or_upload_documents(documents=docs)
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(
+            None, functools.partial(self._client.merge_or_upload_documents, documents=docs)
+        )
 
     async def search(
         self,
         query_text: str,
-        query_embedding: List[float],
+        query_embedding: list[float],
         top_k: int = 10,
-    ) -> List[SearchResult]:
-        raise NotImplementedError("Use retrieval-service for search operations")
+    ) -> list[SearchResult]:
+        raise NotImplementedError("Ingestion store is write-only — use retrieval-service for search")

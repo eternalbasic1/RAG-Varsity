@@ -5,6 +5,9 @@ src/processors/table_processor.py in the reference project.
 Converts table markdown / content strings into semantic row descriptions,
 filtering out empty or trivially small tables.
 """
+import re
+
+_SEPARATOR_RE = re.compile(r'^[\s|:\-]+$')
 
 
 def process_tables(tables: list[dict]) -> list[dict]:
@@ -33,7 +36,7 @@ def process_tables(tables: list[dict]) -> list[dict]:
                 line = line.strip()
 
                 # Skip empty lines and markdown separator rows
-                if not line or "---" in line:
+                if not line or _SEPARATOR_RE.match(line):
                     continue
 
                 cells = [c.strip() for c in line.split("|") if c.strip()]

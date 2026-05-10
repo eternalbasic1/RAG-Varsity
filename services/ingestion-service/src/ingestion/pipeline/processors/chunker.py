@@ -33,7 +33,7 @@ def merge_elements(text_elements: list[dict], table_elements: list[dict]) -> lis
             content = " ".join(content)
         merged.append(
             {
-                "type": "table",
+                "type": "Table",
                 "content": content,
                 "page": table["page"],
             }
@@ -58,8 +58,15 @@ def chunk_elements(
       - Accumulated text >= chunk_size → emit chunk, carry overlap forward
     Very short chunks (< 20 chars after stripping) are discarded.
     """
+    def _tokens_len(tokens: list[str]) -> int:
+        """Content chars + one space between each adjacent pair of tokens."""
+        return sum(len(t) for t in tokens) + max(0, len(tokens) - 1)
+
+    def _flush(tokens: list[str], page: int | None) -> dict:
+        return {"content": " ".join(tokens), "page": page}
+
     chunks: list[dict] = []
-    current_chunk = ""
+    current_tokens: list[str] = []
     current_page: int | None = None
 
     for el in elements:
@@ -70,38 +77,44 @@ def chunk_elements(
 
         # Title → flush before processing this element
         if el.get("type") == "Title":
-            if current_chunk:
-                chunks.append({"content": current_chunk.strip(), "page": current_page})
-                current_chunk = ""
+            if current_tokens:
+                chunks.append(_flush(current_tokens, current_page))
+                current_tokens = []
 
         # Page change → flush
         if current_page is not None and el["page"] != current_page:
-            if current_chunk:
-                chunks.append({"content": current_chunk.strip(), "page": current_page})
-                current_chunk = ""
+            if current_tokens:
+                chunks.append(_flush(current_tokens, current_page))
+                current_tokens = []
 
         current_page = el["page"]
 
         # Accumulate or emit — handle elements that are themselves longer than chunk_size
         remaining = text
         while remaining:
-            space_left = chunk_size - len(current_chunk)
-            if len(remaining) < space_left:
+            current_len = _tokens_len(current_tokens)
+            # +1 for the space that would be added before remaining
+            space_left = chunk_size - current_len - (1 if current_tokens else 0)
+            if len(remaining) <= space_left:
                 # Fits entirely
-                current_chunk += " " + remaining
+                current_tokens.append(remaining)
                 remaining = ""
             else:
                 # Take as much as fits, emit, carry overlap
                 take = remaining[:space_left].strip()
-                current_chunk = (current_chunk + " " + take).strip()
-                if current_chunk:
-                    chunks.append({"content": current_chunk, "page": current_page})
-                current_chunk = current_chunk[-overlap:]
+                if take:
+                    current_tokens.append(take)
+                if current_tokens:
+                    chunks.append(_flush(current_tokens, current_page))
+                # Carry overlap: reconstruct the tail of the joined string
+                joined = " ".join(current_tokens)
+                overlap_text = joined[-overlap:].strip()
+                current_tokens = [overlap_text] if overlap_text else []
                 remaining = remaining[space_left:].strip()
 
     # Flush remaining
-    if current_chunk:
-        chunks.append({"content": current_chunk.strip(), "page": current_page})
+    if current_tokens:
+        chunks.append(_flush(current_tokens, current_page))
 
     # Filter out very short / empty chunks
     chunks = [c for c in chunks if len(c["content"]) >= 20]

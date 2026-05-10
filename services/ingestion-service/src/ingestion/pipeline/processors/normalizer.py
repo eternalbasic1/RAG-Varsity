@@ -2,45 +2,35 @@ from typing import Any
 
 
 def normalize_elements(elements: list[Any]) -> list[dict]:
-    """
-    Normalize raw unstructured elements into dicts.
-
-    - Filters elements with fewer than 3 characters.
-    - Buffers consecutive Title elements, flushing them as a single
-      merged Title when a non-Title element is encountered.
-    - Returns a list of {"type", "content", "page"} dicts.
-    """
     normalized: list[dict] = []
-    buffer = ""
+    title_buffer = ""
+    title_page = 0
 
     for el in elements:
         text = el.text.strip() if el.text else ""
 
-        # Skip garbage / too-short elements
         if len(text) < 3:
             continue
 
-        # Merge consecutive titles into the buffer
+        page = el.metadata.page_number or 0
+
         if el.category == "Title":
-            buffer += " " + text
+            title_buffer += " " + text
+            title_page = page
             continue
         else:
-            if buffer:
+            if title_buffer:
                 normalized.append(
-                    {
-                        "type": "Title",
-                        "content": buffer.strip(),
-                        "page": el.metadata.page_number,
-                    }
+                    {"type": "Title", "content": title_buffer.strip(), "page": title_page}
                 )
-                buffer = ""
+                title_buffer = ""
+                title_page = 0
 
+        normalized.append({"type": el.category, "content": text, "page": page})
+
+    if title_buffer:
         normalized.append(
-            {
-                "type": el.category,
-                "content": text,
-                "page": el.metadata.page_number,
-            }
+            {"type": "Title", "content": title_buffer.strip(), "page": title_page}
         )
 
     return normalized
